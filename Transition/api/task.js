@@ -29,6 +29,8 @@ function makeClient() {
     updateFeatureStatus: (a) => rpc("update_feature_status", { p_task_id: a.taskId, p_feature_id: a.featureId, p_status: a.status, p_writer: a.writer || null }),
     updateTaskLinks: (a) => rpc("update_task_links", { p_task_id: a.taskId, p_links: defined({ appscriptLink: a.appscriptLink, webappLink: a.webappLink, projectLink: a.projectLink }) }),
     deleteTaskFeature: (a) => rpc("delete_task_feature", { p_task_id: a.taskId, p_feature_id: a.featureId }),
+    // A project's own link key (htk_…) → the project it opens, or null.
+    checkTaskKey: (a) => rpc("check_task_api_key", { p_key: a.key }),
   };
   const run = (name, args) => calls[name](args);
   return { query: run, mutation: run };
@@ -51,9 +53,14 @@ function makeClient() {
  *   PATCH  /api/task?taskId=X&resource=links         → set links      { appscriptLink?, webappLink?, projectLink? }
  *   DELETE /api/task?taskId=X&resource=feature&id=F  → delete a feature/bug
  *
- * Auth: reads of task DATA and all writes need the TASK_API_KEY, sent as
- * `x-api-key: <key>` or `Authorization: Bearer <key>`. A GET with no key still
- * returns the usage guide (docs), just no data.
+ * Auth — either of:
+ *   • a project's own link key (htk_…, from the task view's "API access", Admins
+ *     only): `?key=htk_…` in the URL, or the x-api-key / Bearer header. The link
+ *     alone reads and writes THAT project — nothing else. "Reset link" in the app
+ *     makes old copies stop working.
+ *   • the TASK_API_KEY (every project), as `x-api-key: <key>` or
+ *     `Authorization: Bearer <key>`.
+ * A GET with no valid key still returns the usage guide (docs), just no data.
  *
  * ATTRIBUTION: always pass `author` (your name). Updates are recorded under it —
  * shown as the note writer / feature "suggested by". Do NOT post as "API",
@@ -71,8 +78,11 @@ function estNow() {
 
 function getApiKey(req) {
   const bearer = (req.headers["authorization"] || "").replace(/^Bearer\s+/i, "");
-  return req.headers["x-api-key"] || bearer || "";
+  return String(req.headers["x-api-key"] || bearer || req.query?.key || "").trim();
 }
+
+// A project link's key looks like htk_ + 64 hex characters.
+const TASK_KEY_RE = /^htk_[0-9a-f]{64}$/;
 
 function parseBody(req) {
   if (!req.body) return {};
@@ -97,15 +107,21 @@ function resolveAuthor(body) {
 }
 
 // Short, self-documenting usage guide with example URLs for this environment.
-function buildUsage(base, taskId) {
+// With a project link's key the examples carry it, so they work as copied.
+function buildUsage(base, taskId, linkKey) {
   const id = taskId || "<TASK_ID>";
-  const t = `${base}/api/task?taskId=${id}`;
+  const t = `${base}/api/task?taskId=${id}${linkKey ? `&key=${linkKey}` : ""}`;
   return {
-    about:
-      "Programmatic read/write for a task's bugs, features and updates. " +
-      "Send your key as the 'x-api-key' header. ALWAYS pass \"author\" (your real name) — " +
-      "updates are attributed to it, not to 'API' or any bot.",
-    auth: 'Header:  x-api-key: <TASK_API_KEY>   (or  Authorization: Bearer <TASK_API_KEY>)',
+    about: linkKey
+      ? "This is a project link: it reads and updates THIS project only, with no other key needed. " +
+        "Treat it like a password — anyone who has it can change the project. ALWAYS pass \"author\" (your real name) — " +
+        "updates are attributed to it, not to 'API' or any bot."
+      : "Programmatic read/write for a task's bugs, features and updates. " +
+        "Use a project's link from Hermes (task view → ⋯ → API access), or send the TASK_API_KEY as the 'x-api-key' header. " +
+        "ALWAYS pass \"author\" (your real name) — updates are attributed to it, not to 'API' or any bot.",
+    auth: linkKey
+      ? "Already in the link (?key=htk_…). It can also go in the x-api-key header instead."
+      : "A project link (…&key=htk_…) — or header  x-api-key: <TASK_API_KEY>  (or  Authorization: Bearer <TASK_API_KEY>)",
     howTo: {
       reportBug: `POST ${t}&resource=bug     body: { "name": "Login button dead", "description": "...", "author": "Jomari" }`,
       addFeature: `POST ${t}&resource=feature body: { "name": "Dark mode", "description": "...", "author": "Jomari" }`,
@@ -114,13 +130,15 @@ function buildUsage(base, taskId) {
       editItem: `PATCH ${t}&resource=feature&id=<ITEM_ID>  body: { "name": "...", "description": "...", "author": "Jomari" }`,
       deleteItem: `DELETE ${t}&resource=feature&id=<ITEM_ID>`,
       setLinks: `PATCH ${t}&resource=links   body: { "webappLink": "https://...", "appscriptLink": "https://..." }`,
-      listTasks: `GET ${base}/api/task           (Workforce/WFM tasks: id, title, status, assignee)`,
-      readTask: `GET ${t}                         (full task, any workspace — needs the key)`,
+      ...(linkKey ? {} : { listTasks: `GET ${base}/api/task           (Workforce/WFM tasks: id, title, status, assignee — TASK_API_KEY only)` }),
+      readTask: `GET ${t}                         (the full project)`,
     },
-    curlExample:
-      `curl -X POST "${t}&resource=note" ` +
-      `-H "x-api-key: $TASK_API_KEY" -H "Content-Type: application/json" ` +
-      `-d '{"text":"Fixed the SLA export bug","author":"Jomari"}'`,
+    curlExample: linkKey
+      ? `curl -X POST "${t}&resource=note" -H "Content-Type: application/json" ` +
+        `-d '{"text":"Fixed the SLA export bug","author":"Jomari"}'`
+      : `curl -X POST "${t}&resource=note" ` +
+        `-H "x-api-key: $TASK_API_KEY" -H "Content-Type: application/json" ` +
+        `-d '{"text":"Fixed the SLA export bug","author":"Jomari"}'`,
     notes: [
       "author is how the update shows up in the app (note writer / 'suggested by'). Use the person's name.",
       "resource must be one of: bug, feature, roadblock, note (for POST); feature/bug/roadblock or links (for PATCH).",
@@ -143,29 +161,53 @@ export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, x-api-key, Authorization");
   if (req.method === "OPTIONS") return res.status(204).end();
 
-  const { taskId, resource, id: featureId } = req.query;
+  const { resource, id: featureId } = req.query;
+  let taskId = req.query.taskId;
   const base = baseUrl(req);
-  const usage = buildUsage(base, taskId);
 
+  // Who's asking: the TASK_API_KEY (every project), or a project link's own
+  // key (that one project only).
+  const supplied = getApiKey(req);
   const expectedKey = process.env.TASK_API_KEY;
-  const hasValidKey = !!expectedKey && getApiKey(req) === expectedKey;
+  const hasGlobalKey = !!expectedKey && supplied === expectedKey;
+  let linkKey = null;
+  if (!hasGlobalKey && TASK_KEY_RE.test(supplied)) {
+    let keyTask = null;
+    try { keyTask = await makeClient().query("checkTaskKey", { key: supplied }); } catch (err) { console.error("Task key check failed:", err); }
+    if (keyTask) {
+      if (taskId && taskId !== keyTask) {
+        return res.status(403).json({ error: "This link is for a different project. Each project's link only opens that project.", usage: buildUsage(base, taskId) });
+      }
+      taskId = keyTask; // the link's key alone is enough to find its project
+      linkKey = supplied;
+    }
+  }
+  const hasValidKey = hasGlobalKey || !!linkKey;
+  const usage = buildUsage(base, taskId, linkKey);
 
   // A GET with no valid key returns the DOCS (never data) — so opening the URL
   // in a browser shows how to use it instead of an error or raw fields.
   if (req.method === "GET" && !hasValidKey) {
     return res.status(200).json({
       authenticated: false,
-      hint: "Add your API key (x-api-key header) to read task data or post updates. This page is the usage guide.",
+      hint: TASK_KEY_RE.test(supplied)
+        ? "This project link isn't valid any more — it was probably reset. Ask an Admin for the current link (task view → ⋯ → API access)."
+        : "Use a project link from Hermes (task view → ⋯ → API access), or the TASK_API_KEY in the x-api-key header, to read task data or post updates. This page is the usage guide.",
       usage,
     });
   }
 
-  // Everything else needs the key.
-  if (!expectedKey) {
-    return res.status(503).json({ error: "Task API is not configured. Set the TASK_API_KEY environment variable.", usage });
-  }
+  // Everything else needs a key.
   if (!hasValidKey) {
-    return res.status(401).json({ error: "Invalid or missing API key. Send it as 'x-api-key' or 'Authorization: Bearer <key>'.", usage });
+    if (!expectedKey && !TASK_KEY_RE.test(supplied)) {
+      return res.status(503).json({ error: "Task API is not configured. Set the TASK_API_KEY environment variable, or use a project link from Hermes.", usage });
+    }
+    return res.status(401).json({
+      error: TASK_KEY_RE.test(supplied)
+        ? "This project link isn't valid any more — it was probably reset. Ask an Admin for the current link."
+        : "Invalid or missing API key. Use the project's link from Hermes, or send the TASK_API_KEY as 'x-api-key' / 'Authorization: Bearer <key>'.",
+      usage,
+    });
   }
 
   const body = parseBody(req);

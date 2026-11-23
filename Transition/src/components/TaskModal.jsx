@@ -177,6 +177,40 @@ export default function TaskModal({ taskId, isEditMode, initialNotesOpen, userRo
   // "⋯" menu holding System Links, API Access and Admin Credentials (Workforce, Admin-level).
   const [accessOpen, setAccessOpen] = useState(false);
   const accessRef = useRef(null);
+  // This project's own API link (the key is in it, so the link alone gives access).
+  const getTaskApiLink = useMutation(api.tasks.getTaskApiLink);
+  const resetTaskApiLink = useMutation(api.tasks.resetTaskApiLink);
+  const [apiLink, setApiLink] = useState(null); // { taskId, key, createdBy, createdAt, lastUsedAt } | { taskId, error }
+  const [apiLinkBusy, setApiLinkBusy] = useState(false);
+  useEffect(() => {
+    if (!accessOpen || !taskId || apiLink?.taskId === taskId) return;
+    let live = true;
+    getTaskApiLink({ taskId })
+      .then((l) => { if (live) setApiLink({ taskId, ...l }); })
+      .catch((err) => { if (live) setApiLink({ taskId, error: err.message || "Couldn't load the link." }); });
+    return () => { live = false; };
+  }, [accessOpen, taskId, apiLink?.taskId, getTaskApiLink]);
+  const apiBase = `${window.location.origin}/api/task?taskId=${taskId}`;
+  const apiFullLink = apiLink?.key ? `${apiBase}&key=${apiLink.key}` : apiBase;
+  const apiShownLink = apiLink?.key ? `${apiBase}&key=${apiLink.key.slice(0, 8)}…${apiLink.key.slice(-4)}` : apiBase;
+  function resetApiLink() {
+    showModal({
+      title: "Reset this project's API link?",
+      message: "The current link stops working everywhere it was shared or saved. Anyone who still needs access will need the new link.",
+      type: "confirm",
+      onConfirm: async () => {
+        setApiLinkBusy(true);
+        try {
+          const l = await resetTaskApiLink({ taskId });
+          setApiLink({ taskId, ...l });
+        } catch (err) {
+          showModal({ title: "Couldn't reset the link", message: err.message || "Please try again.", type: "alert" });
+        } finally {
+          setApiLinkBusy(false);
+        }
+      },
+    });
+  }
   useEffect(() => {
     if (!accessOpen) return undefined;
     const onDown = (e) => {
@@ -1157,12 +1191,13 @@ export default function TaskModal({ taskId, isEditMode, initialNotesOpen, userRo
                                 API access
                               </div>
                               <div className="tm-acc-api">
-                                <input readOnly value={`${window.location.origin}/api/task?taskId=${taskId}`} onFocus={(e) => e.target.select()} aria-label="API URL" />
+                                <input readOnly value={apiLink?.taskId === taskId ? apiShownLink : "Loading the link…"} aria-label="API link" />
                                 <button
                                   type="button"
                                   className={`tm-copy-btn${apiCopied ? " copied" : ""}`}
+                                  disabled={apiLink?.taskId !== taskId || apiLinkBusy}
                                   onClick={() => {
-                                    navigator.clipboard.writeText(`${window.location.origin}/api/task?taskId=${taskId}`);
+                                    navigator.clipboard.writeText(apiFullLink);
                                     setApiCopied(true);
                                     setTimeout(() => setApiCopied(false), 1500);
                                   }}
@@ -1170,9 +1205,21 @@ export default function TaskModal({ taskId, isEditMode, initialNotesOpen, userRo
                                   {apiCopied ? "Copied!" : "Copy"}
                                 </button>
                               </div>
-                              <div className="tm-acc-hint">
-                                GET reads this project · POST <code>resource=bug|feature|note</code> · PATCH <code>resource=links</code> sets system links. Auth: <code>x-api-key</code> header — see <b>TASK-API.md</b>.
-                              </div>
+                              {apiLink?.taskId === taskId && apiLink.key ? (
+                                <>
+                                  <div className="tm-acc-hint">
+                                    <b>The link is all anyone needs</b> to read and update this project through the API (features, bugs, notes, links) — no other key. Keep it private. GET reads · POST <code>resource=bug|feature|note</code> · PATCH <code>resource=feature&amp;id=…</code> or <code>resource=links</code> — see <b>TASK-API.md</b>.
+                                  </div>
+                                  <div className="tm-api-meta">
+                                    <span>{apiLink.lastUsedAt ? `Last used ${new Date(apiLink.lastUsedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "Not used yet"}</span>
+                                    <button type="button" className="tm-api-reset" onClick={resetApiLink} disabled={apiLinkBusy}>
+                                      {apiLinkBusy ? "Resetting…" : "Reset link"}
+                                    </button>
+                                  </div>
+                                </>
+                              ) : apiLink?.taskId === taskId && apiLink.error ? (
+                                <div className="tm-acc-hint" title={apiLink.error}>This project's own link couldn't be made right now. The address above still works with the global key in an <code>x-api-key</code> header — see <b>TASK-API.md</b>.</div>
+                              ) : null}
                             </section>
 
                             <section className="tm-acc admin-creds-box">

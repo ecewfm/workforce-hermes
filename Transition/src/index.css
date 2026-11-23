@@ -8870,7 +8870,17 @@ header .header-box .btn-project-consolidation { white-space: nowrap; }
   font: inherit; font-size: 0.62rem; font-weight: 900; letter-spacing: 0.4px; color: #fff; background: #8b5cf6;
 }
 .tm-copy-btn.copied { background: #22c55e; }
+.tm-copy-btn:disabled { opacity: 0.55; cursor: default; }
 .tm-acc-hint { margin-top: 7px; font-size: 0.6rem; line-height: 1.55; color: var(--color-text-secondary); }
+.tm-api-meta { margin-top: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.6rem; font-weight: 700; color: var(--color-text-secondary); }
+.tm-api-reset {
+  flex-shrink: 0; padding: 5px 11px; border-radius: 8px; cursor: pointer; font: inherit; font-size: 0.6rem; font-weight: 800;
+  color: #b91c1c; background: transparent; border: 1px solid color-mix(in srgb, #ef4444 35%, transparent);
+  transition: transform 0.3s var(--press-spring, ease), background-color 0.2s ease, scale 0.22s var(--press-spring, ease);
+}
+.tm-api-reset:hover:not(:disabled) { background: color-mix(in srgb, #ef4444 10%, transparent); transform: scaleX(1.04); }
+.tm-api-reset:active:not(:disabled) { scale: 0.95; }
+.tm-api-reset:disabled { opacity: 0.55; cursor: default; }
 .tm-acc-hint code { font-size: 0.58rem; padding: 0 4px; border-radius: 4px; background: color-mix(in srgb, #8b5cf6 10%, transparent); color: #7c3aed; }
 .tm-acc-secret { font-family: ui-monospace, monospace; font-size: 0.78rem; font-weight: 700; color: var(--color-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tm-acc-secret.shown { animation: tmSecretIn 0.5s cubic-bezier(0.2, 0, 0, 1); }

@@ -13,7 +13,28 @@ Every write goes through the same Convex mutations the app uses, so **notificati
 
 ## Authentication
 
-Send the key on every request, either way:
+There are two kinds of key.
+
+### 1. A project link (easiest — one project only)
+
+Open the project in Hermes as Admin/Admin+ → **⋯ → Project access → API access** → **Copy**. You get:
+
+```
+https://your-app.vercel.app/api/task?taskId=<TASK_ID>&key=htk_<64 hex characters>
+```
+
+**That link is all you need.** It reads and writes that one project (GET, POST, PATCH, DELETE below) with no other key. Notes:
+
+- It only opens its own project. Using it with another `taskId` → `403`.
+- You can leave `taskId` off — the key already knows which project it belongs to.
+- The key can also go in a header instead of the URL (`x-api-key: htk_…` or `Authorization: Bearer htk_…`), which keeps it out of logs.
+- **Reset link** in the same panel makes a new key. Every old copy stops working at once → `401` with a "it was probably reset" message.
+- The panel shows when the link was last used.
+- Keep it private: anyone holding it can change that project.
+
+### 2. The global key (every project)
+
+`TASK_API_KEY` from Vercel opens every project and the project list. Send it either way:
 
 ```
 x-api-key: YOUR_KEY
@@ -27,13 +48,7 @@ Missing/wrong key → `401`.
 
 ## Finding a task's endpoint
 
-Open the project's Task Modal as Admin/Admin+ — the purple **API ACCESS** box shows the copyable URL for that task, e.g.
-
-```
-https://your-app.vercel.app/api/task?taskId=jd7abc123...
-```
-
-Or list all tasks to discover IDs:
+The project link above already has it. With the global key, list all tasks to discover IDs:
 
 ```bash
 curl -H "x-api-key: $KEY" "https://your-app.vercel.app/api/task"

@@ -167,6 +167,9 @@ export const api = {
     addTaskFeature: mutation("tasks.addTaskFeature", TASK_TABLES, (a) => rpc("add_task_feature", {
       p_task_id: a.taskId, p_feature: a.feature, p_actor_name: a.actorName || null,
     })),
+    // A project's own API link (Admins): the link alone reads/writes that project.
+    getTaskApiLink: mutation("tasks.getTaskApiLink", [], ({ taskId }) => rpc("get_task_api_link", { p_task_id: taskId })),
+    resetTaskApiLink: mutation("tasks.resetTaskApiLink", [], ({ taskId }) => rpc("reset_task_api_link", { p_task_id: taskId })),
     updateFeatureStatus: mutation("tasks.updateFeatureStatus", TASK_TABLES, (a) => rpc("update_feature_status", {
       p_task_id: a.taskId, p_feature_id: a.featureId, p_status: a.status, p_writer: a.writer || null,
     })),
