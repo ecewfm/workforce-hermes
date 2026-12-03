@@ -6,12 +6,13 @@ import AuthShell, { AuthButton, AuthField, AuthError, MailIcon, LockIcon, KeyIco
 const LAST_EMAIL = "hermes_last_email";
 const readLastEmail = () => { try { return localStorage.getItem(LAST_EMAIL) || ""; } catch { return ""; } };
 
-export default function Login({ onLogin, externalError = "", onResetSuccess, onNewUserSetup }) {
+export default function Login({ onLogin, externalError = "", onResetSuccess }) {
   const [mode, setMode] = useState("email"); // "email" | "password" | "forgot" | "verify"
   const [email, setEmail] = useState(readLastEmail);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
+  const [needsCode, setNeedsCode] = useState(false); // no password yet → ask for the admin-made setup code
   const [securityQuestion, setSecurityQuestion] = useState("");
   const [securityAnswer, setSecurityAnswer] = useState("");
   const [error, setError] = useState("");
@@ -39,8 +40,9 @@ export default function Login({ onLogin, externalError = "", onResetSuccess, onN
       const result = await checkEmailMut({ email: cleanEmail() });
       if (result.revoked) { setError("Your access has been revoked. Ask an administrator if you think that's a mistake."); return; }
       try { localStorage.setItem(LAST_EMAIL, cleanEmail()); } catch { /* private mode */ }
-      // Signed up but never set a password → straight to setting one.
-      if (result.exists && !result.hasPassword) { onNewUserSetup?.(cleanEmail()); return; }
+      // No password yet: knowing the email isn't enough — they need the
+      // one-time setup code an Admin+ / Manager made for them.
+      setNeedsCode(!!result.needsSetupCode);
       go("password");
     } catch {
       setError("Couldn't check that email. Check your connection and try again.");
@@ -52,7 +54,7 @@ export default function Login({ onLogin, externalError = "", onResetSuccess, onN
   // Step 2: password. App does the sign-in; we just show it working.
   const handlePasswordSubmit = async (e) => {
     e.preventDefault();
-    if (!password) { setError("Enter your password."); return; }
+    if (!password) { setError(needsCode ? "Enter your setup code." : "Enter your password."); return; }
     setBusy(true);
     setError("");
     try {
@@ -70,7 +72,7 @@ export default function Login({ onLogin, externalError = "", onResetSuccess, onN
     try {
       const res = await fetchQuestionMut({ email: cleanEmail() });
       if (res?.question) { setSecurityQuestion(res.question); go("verify"); }
-      else setError("There's no security question on this account. Ask an Admin+ or Manager to reset your password.");
+      else setError("There's no security question on this account. Ask an Admin+ or Manager for a setup code.");
     } catch (err) {
       setError(err.message || "Couldn't find that account.");
     } finally {
@@ -98,7 +100,7 @@ export default function Login({ onLogin, externalError = "", onResetSuccess, onN
   const stepNo = mode === "password" ? 2 : 1;
 
   return (
-    <AuthShell busy={busy} cardKey={mode} help="Can't get in? An Admin+ or Manager can reset your password from Settings → Staff Management.">
+    <AuthShell busy={busy} cardKey={mode} help="Can't get in? An Admin+ or Manager can give you a one-time setup code from Settings → Staff Management.">
       <div className={`auth-shake-${shake % 2}`}>
         {steps > 0 && (
           <div className="auth-steps" aria-label={`Step ${stepNo} of ${steps}`}>
@@ -132,36 +134,37 @@ export default function Login({ onLogin, externalError = "", onResetSuccess, onN
         {mode === "password" && (
           <form onSubmit={handlePasswordSubmit} noValidate>
             <div className="auth-eyebrow">Sign in</div>
-            <h1 className="auth-title">Enter your password</h1>
+            <h1 className="auth-title">{needsCode ? "Enter your setup code" : "Enter your password"}</h1>
+            {needsCode && <p className="auth-sub">This account has no password yet. Type the one-time setup code an Admin+ or Manager gave you, then you'll choose your own password.</p>}
             <div className="auth-who">
               <span className="auth-who-avatar" aria-hidden="true">{(cleanEmail()[0] || "?").toUpperCase()}</span>
               <span className="auth-who-email">{cleanEmail()}</span>
               <button type="button" className="auth-link" onClick={() => { setPassword(""); go("email"); }} disabled={busy}>Change</button>
             </div>
             <label className="auth-label" htmlFor="auth-password">
-              Password
-              <button type="button" className="auth-link" onClick={() => { setPassword(""); go("forgot"); }} disabled={busy}>Forgot it?</button>
+              {needsCode ? "Setup code" : "Password"}
+              {!needsCode && <button type="button" className="auth-link" onClick={() => { setPassword(""); go("forgot"); }} disabled={busy}>Forgot it?</button>}
             </label>
             <AuthField
               id="auth-password"
               icon={LockIcon}
               error={!!displayError}
-              type={showPassword ? "text" : "password"}
-              placeholder="Your password"
+              type={needsCode || showPassword ? "text" : "password"}
+              placeholder={needsCode ? "XXXXX-XXXXX" : "Your password"}
               value={password}
               onChange={(e) => { setPassword(e.target.value); setError(""); }}
               onKeyDown={watchCaps}
               onKeyUp={watchCaps}
               autoFocus
-              autoComplete="current-password"
+              autoComplete={needsCode ? "off" : "current-password"}
               disabled={busy}
-              reveal
+              reveal={!needsCode}
               revealed={showPassword}
               onReveal={() => setShowPassword((v) => !v)}
             />
-            {capsLock && !displayError && <div className="auth-hint">Caps Lock is on.</div>}
+            {capsLock && !needsCode && !displayError && <div className="auth-hint">Caps Lock is on.</div>}
             <AuthError>{displayError}</AuthError>
-            <AuthButton type="submit" busy={busy} busyLabel="Signing in…">Sign in</AuthButton>
+            <AuthButton type="submit" busy={busy} busyLabel={needsCode ? "Checking…" : "Signing in…"}>{needsCode ? "Continue" : "Sign in"}</AuthButton>
           </form>
         )}
 

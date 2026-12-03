@@ -30,8 +30,8 @@ export default function SetPassword({ email, onSet, onComplete, mode = "onboardi
 
   const handlePasswordSubmit = async (e) => {
     e.preventDefault();
-    if (newPassword.length < 4) {
-      setError("Use at least 4 characters (8 or more is safer).");
+    if (newPassword.length < 8) {
+      setError("Use at least 8 characters.");
       return;
     }
     if (newPassword !== confirm) {
@@ -45,7 +45,7 @@ export default function SetPassword({ email, onSet, onComplete, mode = "onboardi
       // Move to security question step
       setStep("security");
     } catch (err) {
-      setError("Couldn't save your password. Try again.");
+      setError(err?.message || "Couldn't save your password. Try again.");
     } finally {
       setIsLoading(false);
     }
@@ -88,7 +88,7 @@ export default function SetPassword({ email, onSet, onComplete, mode = "onboardi
 
   // How strong the new password looks (a nudge, not a rule).
   const strength = !newPassword ? 0 : newPassword.length < 8 ? 1 : /[A-Z]/.test(newPassword) && /\d/.test(newPassword) && newPassword.length >= 10 ? 3 : 2;
-  const strengthLabel = ["", "Short — 8 or more characters is safer", "Good", "Strong"][strength];
+  const strengthLabel = ["", "Too short — use 8 or more characters", "Good", "Strong"][strength];
   const onboarding = mode !== "security-only";
 
   return (

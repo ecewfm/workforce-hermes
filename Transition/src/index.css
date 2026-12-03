@@ -2592,6 +2592,36 @@ body.role-programmer .kanban-col.col-scrap {
   font-size: 0.95rem;
 }
 
+/* One-time setup code shown to an admin (Settings → Staff Management). */
+.setup-code-note { display: flex; flex-direction: column; gap: 14px; }
+.setup-code-row { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.setup-code-value {
+  font: 800 1.35rem/1 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  letter-spacing: 0.12em;
+  color: #0f172a;
+  background: #f1f5f9;
+  border: 1px dashed #94a3b8;
+  border-radius: 12px;
+  padding: 12px 16px;
+  user-select: all;
+}
+.setup-code-copy {
+  border: 0;
+  border-radius: 10px;
+  padding: 10px 16px;
+  font-weight: 800;
+  font-size: 0.85rem;
+  color: #fff;
+  background: var(--color-accent, #10b981);
+  cursor: pointer;
+  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.18s ease;
+}
+.setup-code-copy:hover { transform: scaleX(1.06); filter: brightness(1.06); }
+.setup-code-copy:active { transform: scale(0.96); }
+.setup-code-copy.done { background: #0f766e; }
+.setup-code-fine { font-size: 0.8rem; }
+[data-theme="dark"] .setup-code-value { color: #f1f5f9; background: #0f172a; border-color: #475569; }
+
 .custom-modal-actions {
   display: flex;
   gap: 12px;

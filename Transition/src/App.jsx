@@ -886,7 +886,6 @@ export default function App() {
       onLogin={handleLogin}
       externalError={loginError}
       onResetSuccess={(email) => { setPendingEmail(email); setAuthStage("set-password"); }}
-      onNewUserSetup={(email) => { setPendingEmail(email); setAuthStage("set-password"); }}
     />;
   }
 

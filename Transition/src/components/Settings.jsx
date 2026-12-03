@@ -72,6 +72,27 @@ function SectionIcon({ icon, size = 18 }) {
   }
 }
 
+// Shown once to the admin who made it: the one-time code a person types on the
+// sign-in screen to choose their own password. (Spans only: it sits in a <p>.)
+function SetupCodeNote({ name, code, expiresAt, lead }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* they can select it */ }
+  };
+  const until = expiresAt ? new Date(expiresAt).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+  return (
+    <span className="setup-code-note">
+      {lead && <span>{lead}</span>}
+      <span>Give this code to <b>{name}</b> privately. On the sign-in screen they enter their email, then this code, then choose their own password.</span>
+      <span className="setup-code-row">
+        <code className="setup-code-value">{code}</code>
+        <button type="button" className={`setup-code-copy ${copied ? "done" : ""}`} onClick={copy}>{copied ? "Copied" : "Copy"}</button>
+      </span>
+      <span className="setup-code-fine">It is shown only this once and works until they set a password{until ? ` or ${until}` : ""}, whichever comes first.</span>
+    </span>
+  );
+}
+
 export default function Settings({ userName, userEmail, onClose, showModal, onLogout, actualRole, onViewProfile, initialSection }) {
   // Caddy can open Settings on a given tab (e.g. Announcements).
   const [activeSection, setActiveSection] = useState(initialSection || "appearance");
@@ -611,7 +632,7 @@ export default function Settings({ userName, userEmail, onClose, showModal, onLo
 
   async function handleChangePassword() {
     if (!currentPassword) { showModal({ title: "Error", message: "Please enter your current password.", type: "alert" }); return; }
-    if (newPassword.length < 6) { showModal({ title: "Error", message: "New password must be at least 6 characters.", type: "alert" }); return; }
+    if (newPassword.length < 8) { showModal({ title: "Error", message: "New password must be at least 8 characters.", type: "alert" }); return; }
     if (newPassword !== confirmPassword) { showModal({ title: "Error", message: "New passwords do not match.", type: "alert" }); return; }
     if (changingPassword) return;
     setChangingPassword(true);
@@ -1391,7 +1412,13 @@ export default function Settings({ userName, userEmail, onClose, showModal, onLo
                                 try {
                                   // Approved INTO this workspace (the request itself doesn't say which).
                                   await approveStaffMut({ email: s.email, workspace });
-                                  showModal({ title: "Approved", message: `${s.name} can now sign in to ${terms.label} as ${roleLabel("Programmer", workspace)}.${hasAccounts ? " Pick their client account(s) below if they should only see those." : ""}`, type: "success" });
+                                  const note = `${s.name} is approved for ${terms.label} as ${roleLabel("Programmer", workspace)}.${hasAccounts ? " Pick their client account(s) below if they should only see those." : ""}`;
+                                  // A new person has no password: make the one-time code they sign in with.
+                                  let res = null;
+                                  if (!s.password) { try { res = await resetPasswordMut({ targetEmail: s.email }); } catch { /* use "Setup code" on their row */ } }
+                                  showModal(res?.setupCode
+                                    ? { title: "Approved — setup code ready", message: <SetupCodeNote name={s.name} code={res.setupCode} expiresAt={res.expiresAt} lead={note} />, type: "success" }
+                                    : { title: "Approved", message: `${note} To let them in, press "Setup code" on their row and give them the code.`, type: "success" });
                                 } catch (err) {
                                   showModal({ title: "Error", message: err.message, type: "alert" });
                                 }
@@ -1452,23 +1479,25 @@ export default function Settings({ userName, userEmail, onClose, showModal, onLo
                           <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
                             <span style={{ fontSize: "0.6rem", color: "#94a3b8", display: "flex", alignItems: "center", gap: 3 }}>
                               <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
-                              Pass: <span style={{ color: s.password ? "var(--color-accent)" : "#94a3b8" }}>{s.password || "None"}</span>
+                              Pass: <span style={{ color: s.password ? "var(--color-accent)" : "#b9520c" }}>{s.password || "None yet — needs a setup code"}</span>
                             </span>
                           </div>
                         </div>
                         <div className="staff-mgmt-actions">
                           <button
                             className="staff-action-btn reset-pw"
-                            title="Reset password — user will need to set a new one on next login"
+                            title={s.password ? "Reset password — clears it and gives you a one-time setup code to hand over" : "No password yet — make a one-time setup code to hand over"}
                             onClick={() => {
                               showModal({
-                                title: "Reset Password",
-                                message: `Are you sure you want to reset the password for ${s.name}? They will need to set a new password on their next login using the default password.`,
+                                title: s.password ? "Reset Password" : "Make a setup code",
+                                message: s.password
+                                  ? `Reset the password for ${s.name}? Their current password stops working and they're signed out. You'll get a one-time setup code to give them so they can choose a new one.`
+                                  : `Make a one-time setup code for ${s.name}? They type it on the sign-in screen and then choose their own password. Any earlier code stops working.`,
                                 type: "confirm",
                                 onConfirm: async () => {
                                   try {
-                                    await resetPasswordMut({ targetEmail: s.email });
-                                    showModal({ title: "Password Reset", message: `Password for ${s.name} has been reset successfully.`, type: "success" });
+                                    const res = await resetPasswordMut({ targetEmail: s.email });
+                                    showModal({ title: "Setup code ready", message: <SetupCodeNote name={s.name} code={res.setupCode} expiresAt={res.expiresAt} />, type: "success" });
                                   } catch (err) {
                                     showModal({ title: "Error", message: err.message, type: "alert" });
                                   }
@@ -1477,7 +1506,7 @@ export default function Settings({ userName, userEmail, onClose, showModal, onLo
                             }}
                           >
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
-                            Reset PW
+                            {s.password ? "Reset PW" : "Setup code"}
                           </button>
                           <button
                             className="staff-action-btn revoke"
