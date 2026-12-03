@@ -139,7 +139,14 @@ async function signInRaw(E, email, password) {
   const r = await sb(E, "/auth/v1/token?grant_type=password", {
     method: "POST", key: E.anon, body: { email, password: derivedPassword(E, email, password) },
   });
-  if (!r.ok) return null;
+  if (!r.ok) {
+    // Only "wrong email or password" may be reported as a wrong password. If
+    // Supabase is busy or throttling, say so — never tell someone their
+    // correct password is incorrect.
+    if (r.status === 400 && (!r.data?.error_code || r.data.error_code === "invalid_credentials")) return null;
+    console.error("auth: Supabase refused a sign-in for another reason:", r.status, r.data?.error_code || r.data?.msg || "");
+    throw httpError(503, "Sign-in is busy right now. Your password was not checked — wait a minute and try again.");
+  }
   const setupExp = Number(r.data.user?.app_metadata?.setup_exp) || 0;
   return { session: { access_token: r.data.access_token, refresh_token: r.data.refresh_token }, setupExp };
 }
@@ -287,8 +294,11 @@ const actions = {
     // 1. Already moved to Supabase Auth? (Also where a setup code is recognised:
     //    it never signs anyone in, it only opens "choose your password".)
     let session = null;
+    // Tried as typed first; then without stray spaces at the ends (pasted or
+    // auto-filled passwords pick those up); then as a setup code.
     const code = asSetupCode(password);
-    for (const attempt of code && code !== password ? [password, code] : [password]) {
+    const attempts = [...new Set([password, password.trim(), code].filter(Boolean))];
+    for (const attempt of attempts) {
       const r = await signInRaw(E, email, attempt);
       if (!r) continue;
       if (!r.setupExp) return ok(r.session);
@@ -318,7 +328,7 @@ const actions = {
       await log(E, "LOGIN_FAILED", email, email, "Sign-in tried on an account with no password and no setup code.");
       return { success: false, error: "This account has no password yet. Ask an Admin+ or Manager for a setup code (Settings → Staff Management)." };
     }
-    await log(E, "LOGIN_FAILED", email, email, "Incorrect password.");
+    await log(E, "LOGIN_FAILED", email, email, `Incorrect password.${password !== password.trim() ? " (It had spaces at the start or end.)" : ""}`);
     const waiting = await awaitingSetup(E, await authUserId(E, email, s.creds));
     return { success: false, error: waiting ? "That setup code isn't right. Check it with the admin who gave it to you." : "Incorrect password." };
   },

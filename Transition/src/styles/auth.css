@@ -202,3 +202,17 @@
   .auth-orb, .auth-logo, .auth-wordmark, .auth-tagline, .auth-points li, .auth-card, .auth-step, .auth-error, .auth-shake-0, .auth-shake-1 { animation: none; }
   .auth-progress::before { animation-duration: 2.4s; }
 }
+
+/* Username the password manager reads; never seen or focused. */
+.auth-pm-user {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  pointer-events: none;
+}

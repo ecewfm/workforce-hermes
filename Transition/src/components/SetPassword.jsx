@@ -101,18 +101,20 @@ export default function SetPassword({ email, onSet, onComplete, mode = "onboardi
 
       {step === "password" && (
         <form onSubmit={handlePasswordSubmit} noValidate>
+          {/* Not shown: tells the browser's password manager WHOSE password this is, so it updates the right saved one. */}
+          <input className="auth-pm-user" type="email" name="username" autoComplete="username" value={email || ""} readOnly tabIndex={-1} aria-hidden="true" />
           <div className="auth-eyebrow">Set up your account</div>
           <h1 className="auth-title">Create your password</h1>
           <p className="auth-sub">You'll use it with <b>{email}</b> to sign in to Hermes.</p>
           <label className="auth-label" htmlFor="sp-new">New password</label>
-          <AuthField id="sp-new" icon={LockIcon} type={show ? "text" : "password"} placeholder="New password" value={newPassword}
+          <AuthField id="sp-new" name="new-password" icon={LockIcon} type={show ? "text" : "password"} placeholder="New password" value={newPassword}
             onChange={(e) => { setNewPassword(e.target.value); setError(""); }} autoFocus autoComplete="new-password" disabled={isLoading}
             reveal revealed={show} onReveal={() => setShow((v) => !v)} />
           {strength > 0 && (
             <div className={`auth-strength s${strength}`}><span /><span /><span /><em>{strengthLabel}</em></div>
           )}
           <label className="auth-label" htmlFor="sp-confirm">Confirm password</label>
-          <AuthField id="sp-confirm" icon={LockIcon} error={!!error} type={show ? "text" : "password"} placeholder="Confirm password" value={confirm}
+          <AuthField id="sp-confirm" name="confirm-password" icon={LockIcon} error={!!error} type={show ? "text" : "password"} placeholder="Confirm password" value={confirm}
             onChange={(e) => { setConfirm(e.target.value); setError(""); }} autoComplete="new-password" disabled={isLoading} />
           <AuthError>{error}</AuthError>
           <AuthButton type="submit" busy={isLoading} busyLabel="Saving…">Save password</AuthButton>

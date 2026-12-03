@@ -690,7 +690,7 @@ export default function App() {
         }
       }
     } catch (err) {
-      setLoginError("Login failed. Please try again.");
+      setLoginError(err?.message || "Login failed. Please try again.");
     }
   }
 

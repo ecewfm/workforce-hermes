@@ -902,10 +902,10 @@ export default function Settings({ userName, userEmail, onClose, showModal, onLo
                 <label className="settings-field-label">Password Management</label>
                 <p className="settings-field-hint">Ensure your account remains secure by using a strong password.</p>
                 <div className="password-fields">
-                  <div className="settings-field"><label className="settings-input-label">Current Password</label><input type="password" className="settings-input" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} placeholder="••••••••" /></div>
+                  <div className="settings-field"><label className="settings-input-label">Current Password</label><input type="password" className="settings-input" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} placeholder="••••••••" autoComplete="current-password" name="password" /></div>
                   <div className="password-new-row">
-                    <div className="settings-field"><label className="settings-input-label">New Password</label><input type="password" className="settings-input" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="Min. 6 characters" /></div>
-                    <div className="settings-field"><label className="settings-input-label">Confirm New Password</label><input type="password" className="settings-input" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Re-enter new password" /></div>
+                    <div className="settings-field"><label className="settings-input-label">New Password</label><input type="password" className="settings-input" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="Min. 8 characters" autoComplete="new-password" name="new-password" /></div>
+                    <div className="settings-field"><label className="settings-input-label">Confirm New Password</label><input type="password" className="settings-input" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Re-enter new password" autoComplete="new-password" name="confirm-password" /></div>
                   </div>
                   <button className="settings-btn-primary" onClick={handleChangePassword} disabled={changingPassword}>{changingPassword ? "Changing…" : "Change Password"}</button>
                 </div>

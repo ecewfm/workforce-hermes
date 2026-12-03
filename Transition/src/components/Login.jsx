@@ -133,6 +133,8 @@ export default function Login({ onLogin, externalError = "", onResetSuccess }) {
 
         {mode === "password" && (
           <form onSubmit={handlePasswordSubmit} noValidate>
+            {/* Not shown: tells the browser's password manager WHOSE password this is, so it saves and fills the right one. */}
+            <input className="auth-pm-user" type="email" name="username" autoComplete="username" value={cleanEmail()} readOnly tabIndex={-1} aria-hidden="true" />
             <div className="auth-eyebrow">Sign in</div>
             <h1 className="auth-title">{needsCode ? "Enter your setup code" : "Enter your password"}</h1>
             {needsCode && <p className="auth-sub">This account has no password yet. Type the one-time setup code an Admin+ or Manager gave you, then you'll choose your own password.</p>}
@@ -147,6 +149,7 @@ export default function Login({ onLogin, externalError = "", onResetSuccess }) {
             </label>
             <AuthField
               id="auth-password"
+              name="password"
               icon={LockIcon}
               error={!!displayError}
               type={needsCode || showPassword ? "text" : "password"}
